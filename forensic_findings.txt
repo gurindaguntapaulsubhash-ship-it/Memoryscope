@@ -1,0 +1,33 @@
+﻿PROJECT 106 - FORENSIC FINDINGS
+
+Sample: 13Cubed Windows Process Hollowing memory image
+Dump: hollow1.dmp
+Target process: lsass.exe
+PID: 11712
+
+Volatility findings:
+- - Unexpected PAGE_EXECUTE_READWRITE protection and suspicious private memory region identified by Volatility malfind.
+- Suspicious private VAD identified by malfind.
+- VAD address: 0x7ff7183e0000 - 0x7ff7183e4fff.
+- Extracted VAD size: 20480 bytes.
+- MZ signature: present.
+- PE signature: PE 00 00.
+- Machine: AMD64 (0x8664).
+- PE format: PE32+ (0x20B).
+- Number of sections: 3.
+- Image base: 0x7ff7183e0000.
+- Entry point: 0x4000.
+- .whnr section characteristics: 0xE0000020.
+
+Assessment:
+The memory region exhibits characteristics consistent with an executable PE image in suspicious private memory. Its executable-writable protection and unusual process context warrant further investigation. These findings do not independently establish malicious intent or conclusively prove process hollowing.
+
+Limitations:
+Only one memory sample has been investigated so far. Findings from this sample cannot establish model accuracy or general detection performance.
+
+CONTROL COMPARISON:
+- Reference process: lsass.exe, PID 792.
+- Volatility windows.malware.malfind reported no suspicious memory regions for PID 792.
+- Comparison process: lsass.exe, PID 11712.
+- Volatility reported one suspicious memory region for PID 11712.
+- This within-dump comparison supports further investigation of PID 11712, but does not establish definitive malware classification.
