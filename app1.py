@@ -25,15 +25,23 @@ st.set_page_config(
 
 
 # ---------------------------------------------------------------------
-# OPEN WORKSPACE — NO LOGIN OR REGISTRATION REQUIRED
+# DEVICE DETECTION + OS SELECTION — NO LOGIN OR REGISTRATION REQUIRED
 # ---------------------------------------------------------------------
-# MemoryScope opens directly in the Windows workspace.
-if "memoryscope_user" not in st.session_state:
-    st.session_state.memoryscope_user = "Guest"
-if "memoryscope_role" not in st.session_state:
-    st.session_state.memoryscope_role = "viewer"
+# Use the browser-reported User-Agent to identify mobile vs desktop.
 if "memoryscope_os" not in st.session_state:
-    st.session_state.memoryscope_os = "Windows"
+    st.session_state.memoryscope_os = None
+
+try:
+    _user_agent = st.context.headers.get("User-Agent", "").lower()
+except Exception:
+    _user_agent = ""
+
+if "android" in _user_agent or "iphone" in _user_agent or "ipad" in _user_agent:
+    DEVICE_CLASS = "mobile"
+elif any(token in _user_agent for token in ("windows nt", "macintosh", "x11", "linux")):
+    DEVICE_CLASS = "desktop"
+else:
+    DEVICE_CLASS = "unknown"
 
 
 # ---------------------------------------------------------------------
@@ -824,6 +832,60 @@ st.markdown(
         }
     }
 
+    /* OS selection cards, mismatch warning, and responsive mobile layout. */
+    .os-choice-card {
+        height: 100%;
+        min-height: 220px;
+        padding: 1.2rem;
+        border: 1px solid rgba(100, 181, 255, .24);
+        border-radius: 16px;
+        background: linear-gradient(145deg, rgba(19, 43, 68, .96), rgba(11, 27, 45, .96));
+    }
+    .device-block-warning {
+        margin: 1rem 0;
+        padding: 1rem 1.15rem;
+        border: 1px solid #ef4444;
+        border-left: 6px solid #ef4444;
+        border-radius: 12px;
+        background: linear-gradient(110deg, #7f1d1d, #450a0a);
+        color: #fff1f2;
+        box-shadow: 0 8px 26px rgba(127, 29, 29, .22);
+    }
+    .device-block-warning strong {
+        display: block;
+        color: #ffffff;
+        font-size: 1rem;
+        margin-bottom: .3rem;
+    }
+    .device-block-warning p {
+        color: #ffe4e6;
+        margin: 0;
+        line-height: 1.5;
+    }
+    .device-hint {
+        color: #a9bad0;
+        font-size: .86rem;
+        text-align: center;
+        margin-top: .6rem;
+    }
+    @media (max-width: 700px) {
+        .block-container {
+            padding-left: .75rem !important;
+            padding-right: .75rem !important;
+            padding-top: .8rem !important;
+        }
+        .os-choice-card {
+            min-height: unset;
+            padding: 1rem;
+            margin-bottom: .65rem;
+        }
+        .hero { padding: 1rem !important; }
+        .hero-title { font-size: 1.7rem !important; }
+        .hero-subtitle { font-size: .9rem !important; }
+        [data-testid="stMetric"] { min-height: unset; padding: .7rem; }
+        [data-testid="stMetricValue"] { font-size: 1.25rem !important; }
+    }
+
     /* Very narrow phones. */
     @media (max-width: 420px) {
         .block-container {
@@ -845,6 +907,96 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
+# ---------------------------------------------------------------------
+# OPERATING SYSTEM SELECTION
+# ---------------------------------------------------------------------
+if st.session_state.memoryscope_os is None:
+    st.markdown(
+        """
+        <div class="workspace-bar">
+            <div class="workspace-kicker">MEMORYSCOPE / WORKSPACE SETUP</div>
+            <div class="workspace-status"><span class="workspace-dot"></span> DEVICE COMPATIBILITY CHECK</div>
+        </div>
+        <div style="text-align:center; padding:2.2rem 1rem 1.1rem;">
+            <div class="section-eyebrow">MEMORY FORENSICS &amp; ENDPOINT SECURITY</div>
+            <h1 style="font-size:clamp(1.8rem, 5vw, 2.7rem); font-weight:800; margin:.6rem 0;">Choose your workspace</h1>
+            <p style="color:#a9bad0; font-size:1rem;">Select the workspace that matches the device you are using.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    if DEVICE_CLASS == "mobile":
+        st.caption("Detected device: Mobile browser")
+    elif DEVICE_CLASS == "desktop":
+        st.caption("Detected device: Desktop / PC browser")
+    else:
+        st.caption("Device type could not be confirmed by the browser. Choose the matching workspace.")
+
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.markdown(
+            """
+            <div class="os-choice-card">
+                <h3>🖥️ Windows / PC</h3>
+                <p style="color:#a9bad0;">For Windows computers and desktop PCs. Includes Windows endpoint monitoring and saved memory-forensics results.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if st.button("Open Windows workspace", key="choose_windows", type="primary", use_container_width=True):
+            if DEVICE_CLASS == "mobile":
+                st.session_state.os_selection_error = "windows_on_mobile"
+            else:
+                st.session_state.memoryscope_os = "Windows"
+                st.session_state.pop("os_selection_error", None)
+                st.rerun()
+
+    with right:
+        st.markdown(
+            """
+            <div class="os-choice-card">
+                <h3>📱 Android</h3>
+                <p style="color:#a9bad0;">For Android phones and tablets. Provides a read-only view of saved MemoryScope findings; it does not perform live Android monitoring.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if st.button("Open Android workspace", key="choose_android", type="secondary", use_container_width=True):
+            if DEVICE_CLASS == "desktop":
+                st.session_state.os_selection_error = "android_on_desktop"
+            else:
+                st.session_state.memoryscope_os = "Android"
+                st.session_state.pop("os_selection_error", None)
+                st.rerun()
+
+    selection_error = st.session_state.get("os_selection_error")
+    if selection_error == "windows_on_mobile":
+        st.markdown(
+            """
+            <div class="device-block-warning" role="alert">
+                <strong>⛔ WINDOWS WORKSPACE NOT AVAILABLE ON THIS DEVICE</strong>
+                <p>You opened MemoryScope from a mobile browser. The Windows workspace is designed for Windows PCs and uses Windows-specific endpoint monitoring. It will not run on this Android/mobile device. Please open MemoryScope on a Windows computer, or choose the Android workspace here.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    elif selection_error == "android_on_desktop":
+        st.markdown(
+            """
+            <div class="device-block-warning" role="alert">
+                <strong>⛔ ANDROID WORKSPACE NOT AVAILABLE ON THIS DEVICE</strong>
+                <p>You opened MemoryScope from a desktop or PC browser. The Android workspace is intended for Android phones and tablets and is not the correct workspace for this device. Please open MemoryScope on an Android device, or choose the Windows / PC workspace here.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    st.markdown(
+        '<div class="device-hint">Device compatibility is based on the browser-reported platform.</div>',
+        unsafe_allow_html=True,
+    )
+    st.stop()
 
 # ---------------------------------------------------------------------
 # LOAD EXISTING PROJECT FILES
@@ -891,10 +1043,11 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-    st.caption(
-        f"Signed in: {st.session_state.memoryscope_user} "
-        f"({st.session_state.get('memoryscope_role', 'analyst')})"
-    )
+    if st.button("↔ Change OS", key="memoryscope_change_os", use_container_width=True):
+        st.session_state.memoryscope_os = None
+        st.session_state.memoryscope_active_page = "Overview"
+        st.session_state.pop("os_selection_error", None)
+        st.rerun()
     if st.session_state.memoryscope_os == "Android":
         st.info("Android view • Read-only findings")
     else:
