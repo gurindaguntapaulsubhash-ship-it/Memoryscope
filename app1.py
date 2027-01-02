@@ -24,165 +24,15 @@ st.set_page_config(
 
 
 # ---------------------------------------------------------------------
-# LOCAL AUTHENTICATION + OPERATING SYSTEM GATE
+# OPEN WORKSPACE — NO LOGIN OR REGISTRATION REQUIRED
 # ---------------------------------------------------------------------
-# Passwords are stored as PBKDF2 hashes in auth_users.json, never plaintext.
-# This is a local project-demo access gate, not production-grade identity
-# management or a substitute for HTTPS / enterprise SSO.
-import hashlib
-import hmac
-import json
-import secrets
-
-AUTH_FILE = BASE / "auth_users.json"
-PBKDF2_ROUNDS = 310_000
-
-
-def _password_hash(password: str, salt_hex: str | None = None):
-    salt = bytes.fromhex(salt_hex) if salt_hex else secrets.token_bytes(16)
-    digest = hashlib.pbkdf2_hmac(
-        "sha256", password.encode("utf-8"), salt, PBKDF2_ROUNDS
-    )
-    return salt.hex(), digest.hex()
-
-
-def _load_users():
-    if not AUTH_FILE.exists():
-        return {}
-    try:
-        data = json.loads(AUTH_FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, json.JSONDecodeError):
-        return {}
-
-
-def _save_users(users):
-    AUTH_FILE.write_text(
-        json.dumps(users, indent=2), encoding="utf-8"
-    )
-
-
-def _verify_password(password, record):
-    salt_hex = record.get("salt", "")
-    expected = record.get("hash", "")
-    try:
-        _, actual = _password_hash(password, salt_hex)
-        return hmac.compare_digest(actual, expected)
-    except (ValueError, TypeError):
-        return False
-
-
+# MemoryScope opens directly in the Windows workspace.
 if "memoryscope_user" not in st.session_state:
-    st.session_state.memoryscope_user = None
+    st.session_state.memoryscope_user = "Guest"
+if "memoryscope_role" not in st.session_state:
+    st.session_state.memoryscope_role = "viewer"
 if "memoryscope_os" not in st.session_state:
-    st.session_state.memoryscope_os = None
-
-users = _load_users()
-
-# First launch: create the local administrator account.
-if not users:
-    st.markdown(
-        """
-        <div class="hero">
-          <div class="hero-title">MEMORYSCOPE</div>
-          <div class="hero-subtitle">Initial administrator setup</div>
-          <p class="hero-description">Create the first local administrator account.</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    with st.form("memoryscope_initial_admin"):
-        st.subheader("Create administrator credentials")
-        new_username = st.text_input("Administrator username")
-        new_password = st.text_input("Password", type="password")
-        confirm_password = st.text_input("Confirm password", type="password")
-        create_admin = st.form_submit_button("Create administrator", type="primary")
-    if create_admin:
-        username = new_username.strip()
-        if len(username) < 3:
-            st.error("Username must contain at least 3 characters.")
-        elif len(new_password) < 10:
-            st.error("Use a password with at least 10 characters.")
-        elif new_password != confirm_password:
-            st.error("The passwords do not match.")
-        else:
-            salt, digest = _password_hash(new_password)
-            _save_users({
-                username: {
-                    "salt": salt,
-                    "hash": digest,
-                    "role": "admin"
-                }
-            })
-            st.success("Administrator created. Sign in with the credentials you just created.")
-            st.rerun()
-    st.stop()
-
-# Login screen.
-if st.session_state.memoryscope_user is None:
-    st.markdown(
-        """
-        <div class="hero">
-          <div class="hero-title">MEMORYSCOPE</div>
-          <div class="hero-subtitle">Secure endpoint monitoring workspace</div>
-          <p class="hero-description">Authorised access only</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    with st.form("memoryscope_login"):
-        st.subheader("Sign in")
-        login_username = st.text_input("Username")
-        login_password = st.text_input("Password", type="password")
-        login_clicked = st.form_submit_button("Sign in", type="primary", use_container_width=True)
-    if login_clicked:
-        record = _load_users().get(login_username.strip())
-        if record and _verify_password(login_password, record):
-            st.session_state.memoryscope_user = login_username.strip()
-            st.session_state.memoryscope_role = record.get("role", "analyst")
-            st.session_state.memoryscope_os = None
-            st.rerun()
-        else:
-            st.error("Invalid username or password.")
-    st.stop()
-
-# Platform selection after successful authentication.
-if st.session_state.memoryscope_os is None:
-    st.markdown(
-        """
-        <div class="hero">
-          <div class="hero-title">MEMORYSCOPE</div>
-          <div class="hero-subtitle">Select your operating system</div>
-          <p class="hero-description">Choose a platform to continue to the workspace.</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    st.caption(f"Signed in as **{st.session_state.memoryscope_user}**")
-    platform_choice = st.radio(
-        "Choose how you want to use MemoryScope",
-        ["Windows — live endpoint monitoring + findings", "Android — view findings only"],
-        index=0,
-    )
-    if platform_choice.startswith("Windows"):
-        if st.button("Continue to Windows workspace", type="primary"):
-            st.session_state.memoryscope_os = "Windows"
-            st.rerun()
-    else:
-        st.info(
-            "Android access is read-only: you can view the saved forensic "
-            "findings, model evaluation and explainability results. Live "
-            "monitoring of the Android device is not available."
-        )
-        if st.button("Open findings dashboard", type="primary"):
-            st.session_state.memoryscope_os = "Android"
-            st.session_state.memoryscope_active_page = "Overview"
-            st.rerun()
-    if st.button("Sign out"):
-        st.session_state.memoryscope_user = None
-        st.session_state.memoryscope_role = None
-        st.rerun()
-    st.stop()
+    st.session_state.memoryscope_os = "Windows"
 
 
 # ---------------------------------------------------------------------
@@ -1046,12 +896,6 @@ with st.sidebar:
         st.info("Android view • Read-only findings")
     else:
         st.caption("Windows view • Live endpoint monitoring available")
-    if st.button("Sign out", key="memoryscope_logout", use_container_width=True):
-        st.session_state.memoryscope_user = None
-        st.session_state.memoryscope_role = None
-        st.session_state.memoryscope_os = None
-        st.rerun()
-
     for page_name, page_icon in NAV_ITEMS:
         button_type = (
             "primary"
