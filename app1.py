@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import psutil
 from pathlib import Path
+from datetime import datetime
 from system_monitor import get_system_snapshot
 
 # ---------------------------------------------------------------------
@@ -864,6 +865,8 @@ NAV_ITEMS = [
     ("Explainability", "✳"),
     ("External Evaluation", "◎"),
     ("System Monitoring", "▤"),
+    ("Scenario Lab", "⚗"),
+    ("History", "◷"),
 ]
 
 # Android users can inspect saved project results, but never see Windows
@@ -955,9 +958,10 @@ if page == "Overview":
     st.header("Project Overview")
 
     col1, col2, col3 = st.columns(3)
-    col1.metric("Forensic samples investigated", "1")
-    col2.metric("Reference processes compared", "1")
+    col1.metric("MalMem2022 records", "58,596")
+    col2.metric("Benchmark test records", "11,606")
     col3.metric("ML benchmark features", "55")
+    st.caption("Dataset benchmark figures are reported separately from live endpoint observations and interactive scenario demonstrations.")
 
     overview_left, overview_right = st.columns([1.02, 1.18], gap="large")
 
@@ -1245,6 +1249,105 @@ elif page == "System Monitoring":
         )
 
 # ---------------------------------------------------------------------
+# SCENARIO LAB — clearly labelled simulated demonstrations
+# ---------------------------------------------------------------------
+elif page == "Scenario Lab":
+    st.markdown('<div class="section-eyebrow">INTERACTIVE DEMONSTRATION • SIMULATED EVENTS</div>', unsafe_allow_html=True)
+    st.header("Suspicious Activity Scenario Lab")
+    st.warning(
+        "Demonstration mode: these are simulated endpoint scenarios, not detections "
+        "from a live malware scan or newly analysed memory dump. Use this page to "
+        "explain how an analyst would triage suspicious indicators."
+    )
+
+    scenarios = [
+        {
+            "name": "Unusual PowerShell execution",
+            "severity": "High",
+            "indicators": "Encoded command-line pattern; script host launched by an unusual parent process",
+            "triage": "Review the parent-child process chain, command-line context and script block logs.",
+        },
+        {
+            "name": "Unexpected process memory permissions",
+            "severity": "High",
+            "indicators": "Executable memory region with write and execute permissions",
+            "triage": "Inspect the owning process, memory region provenance and related module mappings.",
+        },
+        {
+            "name": "Unusual service creation",
+            "severity": "Medium",
+            "indicators": "New or rarely observed service name and executable path",
+            "triage": "Validate the service binary, signer, installation time and change history.",
+        },
+        {
+            "name": "Unexpected network-capable process",
+            "severity": "Medium",
+            "indicators": "A process with an uncommon network connection pattern",
+            "triage": "Check destination reputation, process ownership and expected application behaviour.",
+        },
+        {
+            "name": "Benign administrative activity",
+            "severity": "Low",
+            "indicators": "A known administration utility launched during a maintenance window",
+            "triage": "Confirm the user, change ticket and expected maintenance activity before closing.",
+        },
+    ]
+
+    if "memoryscope_history" not in st.session_state:
+        st.session_state.memoryscope_history = []
+
+    st.write("Run a demonstration scenario to populate the activity history.")
+    if st.button("Run random demonstration scenario", type="primary", use_container_width=True):
+        import random
+        chosen = random.choice(scenarios)
+        run_number = len(st.session_state.memoryscope_history) + 1
+        entry = {
+            "Run": run_number,
+            "Time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "Scenario": chosen["name"],
+            "Severity": chosen["severity"],
+            "Mode": "SIMULATED",
+            "Indicators": chosen["indicators"],
+            "Triage": chosen["triage"],
+        }
+        st.session_state.memoryscope_history.append(entry)
+        st.rerun()
+
+    if st.session_state.memoryscope_history:
+        latest = st.session_state.memoryscope_history[-1]
+        st.subheader("Latest demonstration result")
+        c1, c2, c3 = st.columns(3)
+        c1.metric("Scenario runs this session", len(st.session_state.memoryscope_history))
+        c2.metric("Latest severity", latest["Severity"])
+        c3.metric("Run type", "SIMULATED")
+        st.markdown(f"**Scenario:** {latest['Scenario']}")
+        st.markdown(f"**Indicators:** {latest['Indicators']}")
+        st.markdown(f"**Suggested analyst triage:** {latest['Triage']}")
+    else:
+        st.info("No demonstration scenarios have been run in this session yet.")
+
+    st.caption("Scenario results are illustrative training content. They are not malware verdicts and are not included in the project's recorded model evaluation metrics.")
+
+# ---------------------------------------------------------------------
+# HISTORY — actual interactive scenario runs in this browser session
+# ---------------------------------------------------------------------
+elif page == "History":
+    st.markdown('<div class="section-eyebrow">ACTIVITY RECORD • CURRENT SESSION</div>', unsafe_allow_html=True)
+    st.header("Analysis History")
+    history = st.session_state.get("memoryscope_history", [])
+    st.info("This history records interactive Scenario Lab runs in the current Streamlit session. It does not claim to represent past forensic scans, and it resets when the session ends.")
+    st.metric("Scenario demonstrations run", len(history))
+    if history:
+        history_df = pd.DataFrame(history)
+        st.dataframe(history_df[["Run", "Time", "Scenario", "Severity", "Mode"]], width="stretch", hide_index=True)
+        with st.expander("View investigation notes for each run"):
+            st.dataframe(history_df[["Run", "Scenario", "Indicators", "Triage"]], width="stretch", hide_index=True)
+        csv_data = history_df.to_csv(index=False).encode("utf-8")
+        st.download_button("Download session history (CSV)", data=csv_data, file_name="memoryscope_session_history.csv", mime="text/csv")
+    else:
+        st.write("Run a scenario in **Scenario Lab** to create the first history entry.")
+
+# ---------------------------------------------------------------------
 # EXTERNAL DATASET EVALUATION
 # ---------------------------------------------------------------------
 elif page == "External Evaluation":
@@ -1294,6 +1397,33 @@ elif page == "External Evaluation":
         "Windows memory dump. The result should not be presented as proven "
         "real-world detection accuracy."
     )
+
+    # Separate interactive demonstrations from the recorded external benchmark.
+    st.divider()
+    st.markdown('<div class="section-eyebrow">SUPPLEMENTARY ACTIVITY • CURRENT SESSION</div>', unsafe_allow_html=True)
+    st.subheader("Scenario investigation activity")
+    st.caption(
+        "The figures below count Scenario Lab demonstrations performed in this active session. "
+        "They are not additional MemMal-D2024 samples and do not change the external benchmark results."
+    )
+    activity = st.session_state.get("memoryscope_history", [])
+    total_runs = len(activity)
+    severity_counts = {level: sum(1 for item in activity if item.get("Severity") == level)
+                       for level in ("High", "Medium", "Low")}
+    a1, a2, a3, a4 = st.columns(4)
+    a1.metric("Scenario demonstrations", total_runs)
+    a2.metric("High severity", severity_counts["High"])
+    a3.metric("Medium severity", severity_counts["Medium"])
+    a4.metric("Low severity", severity_counts["Low"])
+    if activity:
+        activity_df = pd.DataFrame(activity)
+        st.dataframe(
+            activity_df[["Run", "Time", "Scenario", "Severity", "Mode"]],
+            width="stretch",
+            hide_index=True,
+        )
+    else:
+        st.info("No Scenario Lab demonstrations have been recorded in this session yet. Open Scenario Lab and run a demonstration to populate this activity panel.")
 
     st.divider()
     st.subheader("False-positive investigation")
